@@ -1,0 +1,7 @@
+out/
+dex/
+*.apk
+*.idsig
+res.zip
+base.apk
+aligned.apk

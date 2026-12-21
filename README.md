@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Module-LSPosed-8b5cf6?style=for-the-badge&labelColor=1e1e2e" alt="LSPosed" />
-  <img src="https://img.shields.io/badge/Version-1.0%20(versionCode%206)-10b981?style=for-the-badge&labelColor=1e1e2e" alt="Version 1.0" />
+  <img src="https://img.shields.io/badge/Version-1.5%20(versionCode%206)-10b981?style=for-the-badge&labelColor=1e1e2e" alt="Version 1.5" />
   <img src="https://img.shields.io/badge/Android-10%2B%20(minSdk%2029)-3ddc84?style=for-the-badge&labelColor=1e1e2e&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Tested%20on-RedMagic%2011%20Pro%20(NX809J)-e11d48?style=for-the-badge&labelColor=1e1e2e" alt="RedMagic 11 Pro" />
   <img src="https://img.shields.io/badge/License-MIT-3b82f6?style=for-the-badge&labelColor=1e1e2e" alt="MIT" />
@@ -148,7 +148,7 @@ bash build.sh
 | 1.2 | 3 | Rule moved into SystemUI (`AudioManager` hooks) |
 | 1.3 | 4 | `AudioService` ×10 scale + `NORMAL = 2` + alarm mute fixes |
 | 1.4 | 5 | Slider snap hook added |
-| **1.0.5** | **6** | `ColorSeekBarZTE.mIsSliding` unlocked, `onStopTrackingTouch` added — **working build** |
+| **1.5** | **6** | `ColorSeekBarZTE.mIsSliding` unlocked, `onStopTrackingTouch` added — **working build** |
 
 Detailed notes: [CHANGELOG.md](CHANGELOG.md)
 
