@@ -19,7 +19,6 @@
   <a href="#installation">Installation</a> &bull;
   <a href="#logs">Logs</a> &bull;
   <a href="#known-limits">Known limits</a> &bull;
-  <a href="#building">Building</a> &bull;
   <a href="#changelog">Changelog</a>
 </p>
 
@@ -43,8 +42,8 @@ This module frees **media** and reduces every other slider to two values: **max*
 | System (`SYSTEM`, `DTMF`) | Normal | **MAX** |
 | Alarm (`ALARM`) | any | Dragged to the bottom → **muted** · anything above → **MAX** |
 
-- No intermediate steps on alarm. Because `STREAM_ALARM` min is 1 on this device, "off" is implemented
-  as **mute**, not a zero index.
+- No intermediate steps on alarm. Because the alarm stream minimum is 1 on this device, "off" is
+  implemented as **mute**, not a zero index.
 - Vibrate/silent leaves the other three sliders free on purpose.
 - Switching back to Normal (ring) snaps those three sliders to **MAX**.
 - The hardware volume keys follow the same rule (they take the same path).
@@ -53,23 +52,17 @@ This module frees **media** and reduces every other slider to two values: **max*
 
 ## How it works
 
-Hooks into two processes: **SystemUI** (panel and control centre) and **System Framework / `system_server`**
-(the real audio service). Scope (`xposed_scope`): `android` + `com.android.systemui`.
+The module sits in two places: the volume panel (**SystemUI**) and the framework audio service.
+Whenever a slider or a volume key asks for a level, the requested level is checked against the rule
+above and replaced with **max** or **off** before it is applied — the panel and the audio service
+always end up agreeing on the same value.
 
-**`system_server` → `com.android.server.audio.AudioService`**
-- `setStreamVolume` · `setStreamVolumeWithAttribution` · `setStreamVolumeForUid` → **before hook**, index is coerced to max/mute
-- `adjustStreamVolume` · `adjustStreamVolumeForUid` · `adjustSuggestedStreamVolume` · `adjustSuggestedStreamVolumeForUid` → **after hook**, level is fixed up
-- `setRingerModeInt` → **after hook**; if the mode became Normal, RING/NOTIFICATION/SYSTEM/DTMF are forced to max
-- Alarm uses `ADJUST_MUTE (-100)` / `ADJUST_UNMUTE (100)`; a `BUSY` `ThreadLocal` guards against re-entrancy.
+- Non-media streams are coerced to max/mute.
+- Media is passed through untouched.
+- Switching the ringer mode back to Normal re-applies the rule to the other sliders.
+- Alarm "off" is handled as mute, since index 0 does not exist on this device.
 
-**`com.android.systemui` → `AudioManager`**
-- `setStreamVolume` (before + alarm-mute after) · `adjustStreamVolume` (after)
-- `setRingerMode` / `setRingerModeInternal` (after)
-
-**UI side → `VolumeDialogImpl$VolumeSeekBarChangeListener`**
-- `onProgressChanged` + `onStopTrackingTouch` → the seekbar snaps to max (alarm: to 0 when dragged to the bottom).
-- ZTE's `ColorSeekBarZTE` widget guards `setProgress` with `if (mIsSliding) return;`, so the hook clears
-  `mIsSliding` first, then calls `setFinalProgress()` and `setProgress(float, false)`.
+No system files are modified. Disabling the module and restarting SystemUI is enough to go back.
 
 Log tag: `VolLock: `
 
@@ -86,7 +79,7 @@ Log tag: `VolLock: `
 su -c "pkill -f '[c]om.android.systemui'"
 ```
 
-A reboot is required for the `system_server` side.
+A reboot is required for the framework audio side.
 
 > The module does not need `pm`/`am` shell commands; installing it is a normal APK install.
 
@@ -98,15 +91,8 @@ A reboot is required for the `system_server` side.
 su -c "logcat -d -v time | grep VolLock"
 ```
 
-A healthy install prints:
-
-```
-VolLock: server hooks OK
-VolLock: UI setStreamVolume OK
-VolLock: UI setRingerMode OK
-VolLock: UI seek listener OK: ...
-VolLock: UI snap s=2 prog 154 -> 1500 user=true
-```
+A healthy install prints a short "hooks OK" block followed by snap lines whenever a slider is
+corrected.
 
 ---
 
@@ -114,28 +100,10 @@ VolLock: UI snap s=2 prog 154 -> 1500 user=true
 
 - The slider rule covers the **SystemUI panel and the volume keys**. If a third-party app drives volume through
   its own exotic path, it can slip past the rule.
-- On devices where `STREAM_ALARM` min is 1, dragging to the bottom **mutes** instead of writing index 0.
+- On devices where the alarm stream minimum is 1, dragging to the bottom **mutes** instead of writing index 0.
 - Vibrate/silent leaves the three sliders free; they snap to max on the way back to Normal.
-- Tested only on the RedMagic 11 Pro (NX809J · Android 16 · SystemUI_MFV). On AOSP panels the UI snap hook
-  silently does nothing; the server rule still applies.
-- This is a volume safety lock: it silences the alarm stream, it does not touch the alarm app itself.
-
----
-
-## Building
-
-Requirements (Termux): `openjdk-17` `aapt2` `d8` `zipalign` `apksigner`
-Plus: `android.jar` (android-34) and `api-82.jar` (legacy Xposed API, **not bundled into the APK**, only `-cp` at compile time).
-
-```bash
-bash build.sh
-```
-
-`build.sh` order: `aapt2 compile` → `aapt2 link` → `javac -source 8 -target 8` → `d8 --min-api 29` → `zip`
-(dex at the root, `assets/xposed_init` path preserved) → `zipalign -p 4` → `apksigner` → `apksigner verify`.
-
-> If `assets/xposed_init` is added with `zip -j` it lands in the APK root and LSPosed will not recognise the
-> module — that is why the path is preserved.
+- Tested only on the RedMagic 11 Pro (NX809J · Android 16 · SystemUI_MFV). On AOSP panels the panel-side
+  correction may not apply; the audio-service rule still does.
 
 ---
 
@@ -143,12 +111,12 @@ bash build.sh
 
 | Version | versionCode | Notes |
 |---|---|---|
-| 1.0 | 1 | First attempt — `xposed_init` packaged in the wrong place, LSPosed never loaded it |
-| 1.1 | 2 | Packaging fixed (`assets/xposed_init`) |
-| 1.2 | 3 | Rule moved into SystemUI (`AudioManager` hooks) |
-| 1.3 | 4 | `AudioService` ×10 scale + `NORMAL = 2` + alarm mute fixes |
-| 1.4 | 5 | Slider snap hook added |
-| **1.5** | **6** | `ColorSeekBarZTE.mIsSliding` unlocked, `onStopTrackingTouch` added — **working build** |
+| 1.0 | 1 | First attempt — module packaging bug, LSPosed never loaded it |
+| 1.1 | 2 | Packaging fixed |
+| 1.2 | 3 | Rule moved into SystemUI |
+| 1.3 | 4 | Audio level scale + ringer mode + alarm mute fixes |
+| 1.4 | 5 | Slider snap added |
+| **1.5** | **6** | Slider snap fixed — **working build** |
 
 Detailed notes: [CHANGELOG.md](CHANGELOG.md)
 
